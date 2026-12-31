@@ -1,0 +1,7 @@
+{% import "macros.html" as ui %}
+<ul class="per-tab">
+  {% for place in places %}
+  <li {{ ui.color(place.tab) }}><i class="dot"></i><b>{{ place.tab.name }}</b><span class="number">{{ '–' if place.score is none else place.score|out_of_100 }}</span>{% if place.tab.authors is none %}{{ ui.rating(place.tab.id, place.rating, place.tab.name) }}{% else %}<span></span>{% endif %}
+    <span class="closest">{% if place.by %}By {{ place.by|join(", ") }}{% elif place.filtered %}Filtered out{% else %}{% if place.shared %}{{ place.shared }} shared reference{{ '' if place.shared == 1 else 's' }}. {% endif %}{% if place.closest %}Closest pick: {{ place.closest }}{% endif %}{% endif %}</span></li>
+  {% endfor %}
+</ul>

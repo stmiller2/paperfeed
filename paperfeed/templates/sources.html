@@ -1,0 +1,12 @@
+{# What each service returned. Included in Settings, under Sources. #}
+<div class="page-head status-head"><h2>Status</h2><button type="button" id="refetch" title="Collect recent papers again, for example after a problem">Refetch recent</button></div>
+{% for entry in warnings if entry.name == 'Text model' %}<p class="problem">{{ entry.name }}. {{ entry.warning }} The README explains how to install it.</p>{% endfor %}
+{% for entry in report %}
+<details class="source-row"><summary><i class="status {{ 'bad' if entry.warning }}"></i><b>{{ entry.name }}</b><span>{% if entry.warning %}Problem{% else %}Working{% endif %}</span><span class="number">{{ entry.found }} found</span></summary>
+  {% if entry.warning %}<p class="problem">{{ entry.warning }}</p>{% endif %}
+  <table><tr><th>Fetched</th><th>Covers</th><th>Found</th><th>New</th></tr>
+  {% for row in entry.recent %}<tr><td>{{ row.at|day }}, {{ row.at[11:16] }}</td><td>{{ row.start|day }} to {{ row.end|day }}</td><td>{{ 'Failed' if row.error else row.found }}</td><td>{{ row.added }}</td></tr>{% endfor %}</table></details>
+{% else %}<p class="hint">Nothing fetched yet.</p>{% endfor %}
+{% if dropped %}<details class="source-row"><summary><i class="status off"></i><b>Left out</b><span>Not research articles, or no longer followed</span></summary><table>{% for row in dropped %}<tr><td>{{ row.drop_reason }}</td><td>{{ row.n }}</td></tr>{% endfor %}</table></details>{% endif %}
+<p class="hint">{{ "{:,}".format(scanned_in_all) }} papers scanned in all</p>
+{% if method %}<p class="hint">Ranked with {{ method }}</p>{% endif %}

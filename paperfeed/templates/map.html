@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Map | paperfeed{% endblock %}
+{% block width %}wide{% endblock %}
+{% block main %}
+{% if not tabs %}<p class="empty"><a href="{{ url_for('show_settings') }}#topics">Create a tab</a> first.</p>{% else %}
+<div class="map-page">
+  <section class="field-of-view" aria-label="Map">
+    <div class="strip" id="map-view" role="group" aria-label="View"><i class="pill"></i><button data-view="tabs" aria-pressed="true">By tab</button><button data-view="space" aria-pressed="false">All papers</button></div>
+    <svg id="targets" role="group" aria-label="Papers by tab. Closer to the centre is a higher score."></svg>
+    <p class="empty" id="map-status" role="status">Drawing the map</p>
+    <ul class="legend" id="legend" hidden>
+      <li><i class="mark pick"></i>Pick</li><li><i class="mark to-rate"></i>To rate</li><li><i class="mark reject"></i>Reject</li><li><i class="mark other"></i>Other</li>
+      <li class="of-tabs"><i class="mark ring"></i>Cutoff</li>
+    </ul>
+    <button class="round" id="map-back" title="Show all tabs" aria-label="Show all tabs" hidden>{{ ui.icon('cross') }}</button>
+    <div id="zoom" hidden><button class="round" data-by="1.6" title="Closer" aria-label="Closer">{{ ui.icon('plus') }}</button><button class="round" data-by="0.625" title="Farther" aria-label="Farther">{{ ui.icon('minus') }}</button></div>
+    <div class="menu" id="tip" hidden></div>
+  </section>
+  <section class="pane" id="about" aria-label="Details" aria-live="polite"></section>
+</div>
+{% endif %}
+{% endblock %}
+{% block script %}{% if tabs %}<script src="{{ url_for('static', filename='map.js') }}"></script>{% endif %}{% endblock %}

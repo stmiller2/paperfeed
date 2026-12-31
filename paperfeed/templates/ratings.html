@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% macro import_report() %}
+<p><b>{{ report.ready }} ready to assign.</b>{% if report.known %} {{ report.known }} already rated.{% endif %}{% if report.failed %} <b class="problem">{{ report.failed|length }} failed to import.</b>{% endif %}</p>
+{% if report.known_ids %}<form method="post" action="{{ url_for('assign_known') }}"><button>Assign {{ 'those' if report.known_ids|length > 1 else 'that one' }} again</button></form>{% endif %}
+{% if report.failed %}<details {% if report.failed|length <= 5 %}open{% endif %}><summary>What failed</summary><ul>{% for title, reason in report.failed %}<li>{{ title }} <span>{{ reason }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% endmacro %}
+{% block title %}Ratings | paperfeed{% endblock %}
+{% block main %}
+<div class="page-head"><h1>Ratings</h1>{% if tabs %}<button class="main" id="open-add">{{ ui.icon('plus') }} Add papers</button>{% endif %}</div>
+{% if not tabs %}<p class="empty"><a href="{{ url_for('show_settings') }}#topics">Create a tab</a> first.</p>{% else %}
+
+{% if report and announce %}<section class="report {{ 'bad' if report.failed }}" id="report" role="status">{{ import_report() }}<button class="round close" aria-label="Dismiss">{{ ui.icon('cross') }}</button></section>{% endif %}
+
+{% if queue %}
+<section class="assign" id="assign" data-total="{{ to_assign }}">
+  <div class="assign-head"><b><span id="left">{{ to_assign }}</span> to assign</b>
+    <details class="bulk"><summary>Assign in bulk</summary><div class="menu">
+      {% for group in collections %}<form method="post" action="{{ url_for('assign_collection') }}"><input type="hidden" name="collection" value="{{ group.collection }}">
+        <span>{{ group.collection }} ({{ group.n }})</span><select name="tab" aria-label="Where to put {{ group.collection }}">{% for tab in tabs if tab.authors is none %}<option value="{{ tab.id }}">{{ tab.name }}</option>{% endfor %}<option value="">Discard</option></select><button>Apply</button></form>{% endfor %}
+    </div></details></div>
+  {% for paper in queue %}
+  <article data-paper="{{ paper.id }}" data-collection="{{ paper.collection }}" data-added="{{ paper.queue_added }}" data-ratings="{{ paper.ratings|tojson|forceescape }}" {% if not loop.first %}hidden{% endif %}>
+    <h2>{{ paper.title }}</h2>
+    <p class="meta">{% if paper.journal %}<span>{{ paper.journal }}</span>{% endif %}{% if paper.published|month %}<span>{{ paper.published|month }}</span>{% endif %}{% if paper.authors|names %}<span class="authors">{{ paper.authors|names }}</span>{% endif %}<span>{{ paper.collection }}</span>{% if paper.ratings %}<span class="tag">Already added</span>{% endif %}</p>
+    {% if paper.abstract %}<p class="abstract">{{ paper.abstract }}</p>{% endif %}
+  </article>
+  {% endfor %}
+  <div class="assign-foot">
+    <div class="choices" role="group" aria-label="Tabs this paper belongs in">{% for tab in tabs if tab.authors is none %}<button class="choose" data-tab="{{ tab.id }}" aria-pressed="false" {{ ui.color(tab) }} {% if loop.index < 10 %}title="Press {{ loop.index }}"{% endif %}><i class="dot"></i>{{ tab.name }}<span class="tally" data-tab="{{ tab.id }}">{{ tally[tab.id] }}</span></button>{% endfor %}</div>
+    <button class="main" id="next">Discard</button>
+  </div>
+</section>
+{% endif %}
+
+{% if current %}
+<div class="feed-head">
+  <div class="strip-frame"><div class="strip" id="rating-tabs" role="group" aria-label="Show ratings in"><i class="pill"></i>
+    <button data-tab="" aria-pressed="true">All</button>
+    {% for tab in tabs if tab.authors is none %}<button data-tab="{{ tab.id }}" aria-pressed="false" {{ ui.color(tab) }}><i class="dot"></i>{{ tab.name }}<span class="tally" data-tab="{{ tab.id }}">{{ tally[tab.id] }}</span></button>{% endfor %}</div></div>
+  <input type="search" id="rating-search" placeholder="Search" aria-label="Search ratings">
+</div>
+<ol class="papers plain" id="rating-list">
+  {% for paper in current %}
+  <li class="paper" data-paper="{{ paper.id }}" data-ratings="{{ paper.ratings|tojson|forceescape }}" data-turns="{{ paper.turns|tojson|forceescape }}">
+    <div class="body"><h2><button class="title" aria-expanded="false">{{ paper.title }}</button></h2>
+      <p class="meta">{% if paper.journal %}<span>{{ paper.journal }}</span>{% endif %}{% if paper.published|month %}<span>{{ paper.published|month }}</span>{% endif %}{% if paper.authors|names %}<span class="authors">{{ paper.authors|names }}</span>{% endif %}</p>
+      <div class="chips"></div>
+      <div class="more" hidden>{{ ui.all_authors(paper) }}<p class="abstract">{{ paper.abstract or 'No abstract, so only the title is used.' }}</p><p class="links">{{ ui.paper_link(paper) }}</p>{{ ui.in_tabs() }}</div></div>
+    <div class="actions">{{ ui.save(paper) }}<button class="round clear" title="Clear ratings" aria-label="Clear ratings">{{ ui.icon('cross') }}</button></div>
+  </li>
+  {% endfor %}
+</ol>
+<p class="empty" id="no-ratings" hidden>No ratings here.</p>
+{% elif not queue %}<p class="empty">Add 10 to 30 papers per tab that you would hate to miss. The feed learns from them.</p>{% endif %}
+
+<dialog id="add">
+  <div class="page-head"><h2>Add papers</h2><button class="round close" aria-label="Close">{{ ui.icon('cross') }}</button></div>
+  <div class="strip" data-panels><i class="pill"></i><button data-panel="zotero" aria-pressed="true">Zotero</button><button data-panel="dois" aria-pressed="false">DOIs</button><button data-panel="file" aria-pressed="false">File</button></div>
+  <div id="panel-zotero"><p class="problem" id="zotero-problem"></p>
+    <form method="post" action="{{ url_for('import_zotero') }}"><div class="collections"></div><button class="main" id="import-zotero" hidden>Import</button></form>
+    <button id="load-zotero">Connect to Zotero</button></div>
+  <form id="panel-dois" method="post" action="{{ url_for('import_dois') }}"><textarea name="dois" rows="7" required placeholder="One DOI, link or PubMed ID per line" aria-label="DOIs, links or PubMed IDs, one per line"></textarea><button class="main">Import</button></form>
+  <form id="panel-file" method="post" action="{{ url_for('import_file') }}" enctype="multipart/form-data"><p>A Zotero collection exported as CSL JSON.</p><input type="file" name="file" accept=".json" required aria-label="CSL JSON file"><button class="main">Import</button></form>
+  {% if report and (report.failed or report.known_ids) %}<details class="last-import"><summary>Last import</summary>{{ import_report() }}</details>{% endif %}
+</dialog>
+{% endif %}
+{% endblock %}

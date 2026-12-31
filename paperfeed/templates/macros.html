@@ -1,0 +1,26 @@
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+
+{% macro color(tab) %}style="--c: var(--tab-{{ tab.color }})"{% endmacro %}
+
+{% macro rating(tab_id, rating, name) %}
+<span class="rating" data-tab="{{ tab_id }}">
+  <button class="round pick" data-rating="1" aria-pressed="{{ 'true' if rating == 1 else 'false' }}" title="Pick in {{ name }}" aria-label="Pick in {{ name }}">{{ icon('pick') }}</button>
+  <button class="round reject" data-rating="-1" aria-pressed="{{ 'true' if rating == -1 else 'false' }}" title="Reject in {{ name }}" aria-label="Reject in {{ name }}">{{ icon('reject') }}</button>
+  <button class="round skip" data-rating="skip" aria-pressed="{{ 'true' if rating == 'skip' else 'false' }}" title="Skip in {{ name }}: hide it here without affecting the ranking" aria-label="Skip in {{ name }}: hide it here without affecting the ranking">{{ icon('cross') }}</button>
+</span>
+{% endmacro %}
+
+{# In a tab that follows authors, where ratings would teach nothing #}
+{% macro skip(tab_id, skipped) %}{% set label = 'Put it back' if skipped else 'Seen: move it to the bottom' %}<span class="rating" data-tab="{{ tab_id }}"><button class="round skip" data-rating="skip" aria-pressed="{{ 'true' if skipped else 'false' }}" title="{{ label }}" aria-label="{{ label }}">{{ icon('back' if skipped else 'cross') }}</button></span>{% endmacro %}
+
+{% macro save(paper) %}<button class="round save" aria-pressed="{{ 'true' if paper.saved else 'false' }}" title="Save" aria-label="Save">{{ icon('bookmark') }}</button>{% endmacro %}
+
+{# The tabs a paper was rated in, for the line below its title. app.js keeps it up to date: markRated(). #}
+{% macro rated_in(ratings, tabs) %}<span class="rated-in">{% for tab in tabs if tab.authors is none and ratings.get(tab.id) %}<span data-tab="{{ tab.id }}" {{ color(tab) }} title="{{ 'Picked' if ratings[tab.id] == 1 else 'Rejected' }} in {{ tab.name }}">{% if ratings[tab.id] == 1 %}<i class="dot"></i>{% else %}{{ icon('reject') }}{% endif %}{{ tab.name }}</span>{% endfor %}</span>{% endmacro %}
+
+{# Every author, for an opened abstract. The line below the title has only the first and the last. #}
+{% macro all_authors(paper) %}{% if paper.authors|all_names %}<p class="all-authors">{{ paper.authors|all_names }}</p>{% endif %}{% endmacro %}
+
+{% macro in_tabs() %}<div class="in-tabs"></div>{% endmacro %}
+
+{% macro paper_link(paper) %}{% if paper|link %}<a class="open" href="{{ paper|link }}" target="_blank" rel="noopener">Open paper {{ icon('out') }}</a>{% endif %}{% endmacro %}

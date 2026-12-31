@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Saved | paperfeed{% endblock %}
+{% block main %}
+<h1>Saved</h1>
+{% if not groups %}<p class="empty">Papers you bookmark appear here.</p>{% endif %}
+{% for tab, papers in groups %}
+<section class="box" {% if tab %}{{ ui.color(tab) }}{% endif %}>
+<h2 class="group">{% if tab %}<i class="dot"></i>{{ tab.name }}{% else %}No assignment{% endif %} <span class="number">{{ papers|length }}</span></h2>
+<ol class="papers plain">
+{% for paper in papers %}
+<li class="paper" data-paper="{{ paper.id }}">
+  <div class="body"><h2><button class="title" aria-expanded="false">{{ paper.title }}</button></h2>
+  <p class="meta"><span>{{ paper.journal }}</span><span>{{ paper.feed_date|day }}</span><span class="authors">{{ paper.authors|names }}</span>{{ ui.rated_in(paper.ratings, tabs) }}</p>
+  <div class="more" hidden>{{ ui.all_authors(paper) }}<p class="abstract">{{ paper.abstract or 'No abstract yet.' }}</p><p class="links">{{ ui.paper_link(paper) }}</p>{{ ui.in_tabs() }}</div></div>
+  <div class="actions"><button class="to-zotero{{ ' added' if paper.in_zotero }}" aria-haspopup="true"{% if paper.in_zotero %} title="Add to another collection"{% endif %}>{{ 'In Zotero' if paper.in_zotero else 'Add to Zotero' }}</button>{{ ui.save(paper) }}</div>
+</li>
+{% endfor %}
+</ol>
+</section>
+{% endfor %}
+<div id="zotero-menu" class="menu" popover></div>
+{% endblock %}

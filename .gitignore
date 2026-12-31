@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Personal data lives outside the repo by default; these are a second safeguard.
+paperfeed-data/
+*.sqlite
+*.sqlite-*
+*.db
+settings*.json
+.env
+.env.*
+
+# Backups and logs
+*.bak
+*.log
+*.zip
+
+# Editors and macOS
+.DS_Store
+.spyproject/
+.vscode/
+.idea/
+
+# Notes and settings for coding assistants
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+Claude outputs/

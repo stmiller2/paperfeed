@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Seek a paper | paperfeed{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block main %}
+<h1>Seek a paper</h1>
+<form method="post" class="ask"><input name="reference" value="{{ reference }}" aria-label="DOI, link, PubMed ID, or title of a paper in your archive" placeholder="DOI, link, PubMed ID, or title in your archive" required><button class="main">Seek</button></form>
+{% if result and result.error %}<p class="problem">{{ result.error }}</p>{% elif result and result.found %}
+<form method="post"><input type="hidden" name="reference" value="{{ reference }}">
+<ul class="found">{% for each in result.found %}<li><button name="paper" value="{{ each.id }}"><b>{{ each.title }}</b><span class="meta">{% if each.journal %}<span>{{ each.journal }}{{ ' preprint' if each.kind == 'preprint' }}</span>{% endif %}<span>{{ each.published|month }}</span><span class="authors">{{ each.authors|names }}</span></span></button></li>{% endfor %}</ul></form>
+{% elif result %}
+<section class="verdict">
+  <h2>{{ paper.title }}</h2>
+  <p class="meta">{% if paper.journal %}<span>{{ paper.journal }}</span>{% endif %}<span>{{ paper.published|month }}</span><span class="authors">{{ paper.authors|names }}</span></p>
+  <p class="cause">{{ result.explanation }}</p>
+  <form method="post" action="{{ url_for('apply_seek') }}">
+    <input type="hidden" name="paper" value="{{ paper.id }}">
+    <ul class="tab-scores">
+    {% for place in result.ranks %}
+    <li {{ ui.color(place.tab) }}>
+      <div class="score" style="--score: {{ place.score or 0 }}">{{ place.score if place.score is defined else '' }}</div>
+      <div><b>{{ place.tab.name }}</b>
+        <p class="meta">{% if place.filtered %}<span>{{ place.filtered }}</span>{% else %}<span>{{ '{:,}'.format(place.rank) }} of {{ '{:,}'.format(place.total) }}</span>{% if place.shared %}<span>{{ place.shared }} shared reference{{ '' if place.shared == 1 else 's' }}</span>{% endif %}{% if place.closest %}<span class="closest">Closest pick: {{ place.closest }}</span>{% endif %}{% endif %}</p></div>
+      {% if place.rating == 1 %}<span class="hint">In your picks</span>{% else %}<label class="choose"><input type="checkbox" name="tab" value="{{ place.tab.id }}">Add to picks</label>{% endif %}
+    </li>
+    {% endfor %}
+    </ul>
+    {% for fix in result.fixes %}<label class="switch"><input type="checkbox" name="fix" value="{{ fix.value }}" checked><i></i>{{ fix.label }}</label>{% endfor %}
+    <button class="main">Apply</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

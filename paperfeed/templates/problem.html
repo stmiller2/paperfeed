@@ -1,0 +1,2 @@
+{% import "macros.html" as ui %}
+<div id="problem">{% if problem %}<div class="warning" role="alert" data-key="{{ problem.key }}"><span>{{ problem.text }}</span><a class="details" href="{{ url_for('show_settings') }}#sources">See details</a><button class="round close" title="Close" aria-label="Close">{{ ui.icon('cross') }}</button></div>{% endif %}</div>

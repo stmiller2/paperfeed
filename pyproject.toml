@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperfeed"
+version = "0.1.0"
+description = "A local, trainable feed of new papers from bioRxiv and the journals you choose"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0", "requests>=2.31", "numpy>=1.26", "scikit-learn>=1.4"]
+
+[project.optional-dependencies]
+model = ["sentence-transformers>=3.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+paperfeed = "paperfeed.cli:start"
+
+[tool.setuptools]
+packages = ["paperfeed", "paperfeed.sources"]
+
+[tool.setuptools.package-data]
+paperfeed = ["templates/*.html", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

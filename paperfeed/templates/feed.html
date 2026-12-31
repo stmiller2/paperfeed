@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% macro paper_row(paper) %}
+{% set tab = by_id[tab_id] %}
+<li class="paper" data-paper="{{ paper.id }}" {{ ui.color(tab) }}>
+  {% if tab.authors is none %}{% set score = paper.scores[tab_id]|out_of_100 %}
+  <div class="score" style="--score: {{ score }}" title="0 is an ordinary paper, 75 a typical pick of yours">{{ score }}</div>{% endif %}
+  <div class="body">
+    <h2><button class="title" aria-expanded="false">{{ paper.title }}</button></h2>
+    <p class="meta">{% for name in paper.by.get(tab_id, []) %}<span class="by" title="You follow this author">{{ name }}</span>{% endfor %}<span>{{ paper.journal }}{{ ' preprint' if paper.kind == 'preprint' }}</span><span>{{ paper.feed_date|day }}</span><span class="fallen-note">Now below cutoff</span><span class="authors">{{ paper.authors|names }}</span>{{ ui.rated_in(paper.ratings, tabs) }}</p>
+    <div class="more" hidden>
+      {{ ui.all_authors(paper) }}
+      <p class="abstract">{{ paper.abstract or 'No abstract yet. PubMed usually adds it within days.' }}</p>
+      <p class="links">{{ ui.paper_link(paper) }}{% if paper.doi %}<span class="doi">{{ paper.doi }}</span>{% endif %}{% if paper.preprint_date %}<span>Preprint {{ paper.preprint_date|day }}</span>{% endif %}</p>
+      {{ ui.in_tabs() }}
+    </div>
+  </div>
+  <div class="actions">
+    {% if tab.authors is none %}{{ ui.rating(tab.id, paper.ratings.get(tab.id, 0), tab.name) }}{% else %}{{ ui.skip(tab.id, tab.id in paper.skipped) }}{% endif %}
+    {{ ui.save(paper) }}
+  </div>
+</li>
+{% endmacro %}
+
+{% block title %}{{ by_id[tab_id].name }} | paperfeed{% endblock %}
+{% block width %}wide{% endblock %}
+{% set author_tab = by_id[tab_id].authors is not none %}
+{% block main %}
+<div class="feed-head">
+  {% set groups = [('Topics', by_id.values()|selectattr('authors', 'none')|list), ('Authors', by_id.values()|rejectattr('authors', 'none')|list)]|selectattr(1)|list %}
+  <div id="feed-tabs" {% if groups|length == 2 %}class="two"{% endif %}>
+    {% for label, group in groups %}{% if not loop.first %}<div class="divide" id="tab-divide" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the two groups of tabs" title="Drag to resize, double-click to reset"></div>{% endif %}
+    <div>{% if groups|length == 2 %}<h2>{{ label }}</h2>{% endif %}<nav class="strip" aria-label="{{ label }}"><i class="pill"></i>
+      {% for tab in group %}<a href="{{ url_for('feed', tab_id=tab.id) }}" data-tab="{{ tab.id }}" {{ ui.color(tab) }} {% if tab_id == tab.id %}aria-current="page"{% endif %}><span class="badge" title="{{ 'New papers' if tab.authors is not none else 'Papers to rate' }}">{{ to_rate[tab.id] or '' }}</span>{{ tab.name }}</a>{% endfor %}
+    </nav></div>{% endfor %}
+  </div>
+</div>
+
+<div class="split{{ ' single' if author_tab }}" id="split">
+<section class="pane" id="to-rate" aria-label="Papers to rate">
+<div class="pane-head"><h2 id="scanned" title="{{ 'Papers by these authors' if author_tab else 'Papers this tab looked at' }} in this period">{{ "{:,}".format(scanned) }} {{ 'found' if author_tab else 'scanned' }}</h2><div class="stats" {% if author_tab %}hidden{% endif %}><button class="tool" aria-describedby="stats-panel">Stats</button><div class="menu" id="stats-panel" role="tooltip"><div {{ ui.color(by_id[tab_id]) }}>{% include "stats.html" %}</div></div></div><form class="view" method="get"><input type="hidden" name="side" value="{{ side }}">
+  <select name="days" aria-label="Period">{% for period in periods %}<option value="{{ period }}" {% if period == days %}selected{% endif %}>Last {{ period }} days</option>{% endfor %}</select>
+</form></div>
+<div id="view" class="{{ 'by-author' if author_tab }}" data-scores="{{ scores|tojson|forceescape }}" data-cutoff="{{ 0 if author_tab else stats.cutoff }}">
+{% if to_collect and not job.running %}<p class="hint">{% if authors_failed %}The last attempt to collect papers by {{ to_collect|names }} failed. <a href="{{ url_for('show_settings') }}#sources">See why</a>{% else %}Update to collect papers by {{ to_collect|names }}.{% endif %}</p>{% endif %}
+{% if view.papers %}
+  {% if not author_tab and counts.get(tab_id, 0) < 5 %}<p class="hint">This tab has {{ counts.get(tab_id, 0) }} pick{{ '' if counts.get(tab_id, 0) == 1 else 's' }}. <a href="{{ url_for('show_ratings') }}">Add a few more</a> to sharpen it.</p>{% endif %}
+  {% if view.above %}<ol class="papers above">{% for paper in listed %}{{ paper_row(paper) }}{% endfor %}</ol>
+  {% if view.above > view.shown %}<p class="hint rest">{{ "The latest" if author_tab else "The best" }} {{ view.shown }} of {{ "{:,}".format(view.above) }}. More come up as you {{ "mark them as seen" if author_tab else "rate" }}.</p>{% endif %}
+  {% else %}<p class="empty">Nothing stands out in the last {{ days }} days.</p>{% endif %}
+  {% if view.wildcards %}
+  <h3 class="divider" title="Drawn at random from papers below the cutoff. Rating them stops the feed from narrowing.">Wildcards</h3>
+  <ol class="papers">{% for paper in view.wildcards %}{{ paper_row(paper) }}{% endfor %}</ol>
+  {% endif %}
+  {% set hidden = view.papers|length - view.above %}
+  {% if hidden %}
+  <details class="below" {% if more > page %}open{% endif %}><summary>{{ "{:,}".format(hidden) }} below cutoff</summary>
+    <ol class="papers">{% for paper in below %}{{ paper_row(paper) }}{% endfor %}</ol>
+    {% if hidden > more %}<button class="show-more" data-more="{{ more + 100 }}">Show more</button>{% endif %}
+  </details>
+  {% endif %}
+{% elif job.running %}<p class="empty">Collecting papers.</p>
+{% elif not fetched %}<p class="empty">No papers yet. Choose your sources in <a href="{{ url_for('show_settings') }}#sources">Settings</a>, then update.</p>
+{% elif author_tab %}{% if not to_collect %}<p class="empty">Nothing new from the last {{ days }} days.</p>{% endif %}
+{% elif not counts and not tabs|selectattr('description')|list %}<p class="empty"><a href="{{ url_for('show_ratings') }}">Add picks</a> or <a href="{{ url_for('show_settings') }}#topics">describe your tabs</a>, so there is something to rank by.</p>
+{% elif stale and not ranked %}<p class="empty">Re-rank to fill this tab.</p>
+{% else %}<p class="empty">You're caught up for the last {{ days }} days.</p>{% endif %}
+{% if view.skipped %}
+<details class="below skipped"><summary>{{ "{:,}".format(view.skipped|length) }} seen</summary>
+  <ol class="papers">{% for paper in view.skipped %}{{ paper_row(paper) }}{% endfor %}</ol>
+</details>
+{% endif %}
+</div>
+</section>
+<div class="divide" id="divide" role="separator" aria-orientation="vertical" aria-label="Resize the two sides" aria-valuemin="25" aria-valuemax="80" tabindex="0"></div>
+<section class="pane" aria-label="Rated papers">{% include "side.html" %}</section>
+</div>
+{% endblock %}

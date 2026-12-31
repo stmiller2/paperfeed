@@ -1,0 +1,30 @@
+{# Two histograms of scores over one axis: what you rated, and the unrated papers. A bar is 5 points wide. #}
+{% set up, down = stats.bins.picks|max, stats.bins.rejects|max %}
+{% set height, small, step = 116, 48, 15.2 %}
+{% set unit = height / ([up + down, 1]|max) %}
+{% set base = up * unit + 1 %}
+{% set floor = height + 26 + small %}
+{% set most = [stats.bins.unrated|max, 1]|max %}
+<div class="cutoff-now" data-tab="{{ tab_id }}"><label>Cutoff <input type="number" id="cutoff" min="1" max="99" value="{{ stats.cutoff }}"></label><button id="auto-cutoff" {% if stats.best is none %}disabled title="Needs 10 picks and 10 rejects"{% else %}title="Where your picks and rejects separate best"{% endif %}>Set automatically</button></div>
+<div class="figures">
+<ul class="key"><li><i class="mark to-rate"></i>Picks <span class="number">{{ stats.count.picks }}</span></li><li><i class="mark reject"></i>Rejects <span class="number">{{ stats.count.rejects }}</span></li></ul>
+<svg viewBox="0 0 304 {{ floor + 20 }}" role="img" aria-label="Scores of your picks and rejects, and of the {{ stats.count.unrated }} unrated papers. The cutoff is {{ stats.cutoff }}.">
+  {% for n in stats.bins.picks %}{% if n %}<rect class="pick" x="{{ loop.index0 * step + 1 }}" width="{{ step - 2 }}" y="{{ base - n * unit }}" height="{{ n * unit }}"/>{% endif %}{% endfor %}
+  {% for n in stats.bins.rejects %}{% if n %}<rect class="reject" x="{{ loop.index0 * step + 1 }}" width="{{ step - 2 }}" y="{{ base + 1 }}" height="{{ n * unit }}"/>{% endif %}{% endfor %}
+  <path class="axis" d="M0 {{ base + 0.5 }}H304M0 {{ floor + 0.5 }}H304"/>
+  <text x="0" y="{{ height + 20 }}">Unrated, {{ '{:,}'.format(stats.count.unrated) }} (log scale)</text>
+  {% for n in stats.bins.unrated %}{% if n %}{% set tall = small * (n + 1)|log / (most + 1)|log %}<rect class="other" x="{{ loop.index0 * step + 1 }}" width="{{ step - 2 }}" y="{{ floor - tall }}" height="{{ tall }}"/>{% endif %}{% endfor %}
+  <path class="cut" d="M{{ stats.cutoff * 3.04 }} 0V{{ floor }}"/>
+  {% for at in (0, 25, 50, 75, 100) %}<text x="{{ at * 3.04 }}" y="{{ floor + 16 }}" text-anchor="{{ 'start' if at == 0 else 'end' if at == 100 else 'middle' }}">{{ at }}</text>{% endfor %}
+  {# On top, one invisible column per bar, which shows its count while pointed at #}
+  {% macro column(at, n, top, tall, text_at) %}<g class="column"><rect x="{{ at * step }}" width="{{ step }}" y="{{ top }}" height="{{ tall }}"/><text x="{{ at * step + step / 2 }}" y="{{ text_at }}" text-anchor="middle">{{ '{:,}'.format(n) }}</text></g>{% endmacro %}
+  {% for n in stats.bins.picks %}{% if n %}{{ column(loop.index0, n, 0, base, [base - n * unit - 5, 9]|max) }}{% endif %}{% endfor %}
+  {% for n in stats.bins.rejects %}{% if n %}{{ column(loop.index0, n, base, height + 6 - base, base + n * unit + 13) }}{% endif %}{% endfor %}
+  {% for n in stats.bins.unrated %}{% if n %}{{ column(loop.index0, n, floor - small, small, floor - small * (n + 1)|log / (most + 1)|log - 5) }}{% endif %}{% endfor %}
+</svg>
+<dl>
+  {% if stats.count.picks %}<dt>Picks above cutoff (recall)</dt><dd>{{ (100 * stats.above.picks / stats.count.picks)|round|int }}%</dd>{% endif %}
+  {% if stats.above.picks + stats.above.rejects %}<dt>Picks among rated (precision)</dt><dd>{{ (100 * stats.above.picks / (stats.above.picks + stats.above.rejects))|round|int }}%</dd>{% endif %}
+  {% if stats.most is not none %}<dt>9 in 10 picks score at least</dt><dd>{{ stats.most }}</dd>{% endif %}
+</dl>
+</div>

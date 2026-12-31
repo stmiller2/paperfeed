@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% macro tokens(name, terms, label, placeholder) %}
+<div class="field"><span>{{ label }}</span><div class="tokens"><input type="hidden" name="{{ name }}" value="{{ terms|join('\n') }}"><input class="entry" aria-label="{{ label }}" placeholder="{{ placeholder }}"></div></div>
+{% endmacro %}
+{% macro tab_card(tab) %}
+<div class="tab-card" style="--c: var({{ '--tab-%d' % tab.color if tab.color is defined else '--soft' }})">
+  <button type="button" class="grip" aria-label="Reorder. Drag, or use the up and down arrow keys" title="Drag to reorder">{{ ui.icon('grip') }}</button>
+  <input type="hidden" name="tab_id" value="{{ tab.id }}"><input type="hidden" name="tab_color" value="{{ tab.color if tab.color is defined }}">
+  <div class="tab-fields">
+    <div class="tab-name"><i class="dot"></i><input name="tab_name" value="{{ tab.name }}" placeholder="Tab name" aria-label="Tab name"></div>
+    {% if tab.authors is none %}<input type="hidden" name="tab_authors" value="">
+    <textarea name="tab_description" rows="3" placeholder="Describe it the way an abstract would" aria-label="Description">{{ tab.description }}</textarea>
+    <details {% if tab.required_terms or tab.excluded_terms or tab.cutoff %}open{% endif %}><summary>Filters</summary><div class="columns">
+      {{ tokens('tab_required', tab.required_terms, 'Required terms, at least one', 'Add a term, * matches any ending') }}
+      {{ tokens('tab_excluded', tab.excluded_terms, 'Excluded terms', 'Add a term') }}
+      <label class="field" title="Raise it if this tab shows too much. Empty follows the cutoff under General">Cutoff<input type="number" name="tab_cutoff" value="{{ tab.cutoff or '' }}" min="1" max="99" placeholder="{{ settings.cutoff }}"></label></div></details>
+    {% else %}{% for name in ('description', 'required', 'excluded', 'cutoff') %}<input type="hidden" name="tab_{{ name }}" value="">{% endfor %}<input type="hidden" name="tab_authors" value="{{ tab.authors|tojson|forceescape }}">
+    <ul class="chips authors"></ul>
+    <div class="ask"><input class="entry-author" aria-label="Author" placeholder="Find an author by name or ORCID"><button type="button" class="find-author">Search</button></div>
+    <ul class="found-authors"></ul>{% endif %}
+  </div>
+  <button type="button" class="round remove-tab" title="Remove tab" aria-label="Remove tab">{{ ui.icon('cross') }}</button>
+</div>
+{% endmacro %}
+{% block title %}Settings | paperfeed{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block main %}
+<div class="page-head"><h1>Settings</h1><span class="hint" id="save-state" role="status"></span></div>
+<div class="strip" data-panels id="settings-tabs"><i class="pill"></i>{% for id, label in [('general', 'General'), ('topics', 'Topic tabs'), ('authors', 'Author tabs'), ('sources', 'Sources')] %}<button data-panel="{{ id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>{% endfor %}</div>
+
+<form id="settings"><input type="hidden" name="version" value="{{ version }}">
+<div id="panel-topics">
+  <div class="tab-cards">{% for tab in (settings.tabs or [{'id': '', 'name': '', 'description': '', 'required_terms': [], 'excluded_terms': [], 'authors': none}]) if tab.authors is none %}{{ tab_card(tab) }}{% endfor %}</div>
+  <button type="button" class="add-tab">{{ ui.icon('plus') }} Add topic tab</button>
+</div>
+<div id="panel-authors">
+  <div class="tab-cards">{% for tab in settings.tabs if tab.authors is not none %}{{ tab_card(tab) }}{% endfor %}</div>
+  <button type="button" class="add-tab" title="Lists every new paper by the people you choose, from any journal">{{ ui.icon('plus') }} Add author tab</button>
+</div>
+<div id="panel-sources">
+  {% include "sources.html" %}
+  <h2>Journals</h2>
+  <div class="ask"><input id="journal-name" aria-label="Journal name" placeholder="Find a journal"><button type="button" id="find-journal">Search</button></div>
+  <ul id="journal-results" class="chips"></ul>
+  <ul id="journals" class="chips">{% for journal in settings.journals %}<li>{{ journal.name }}<button type="button" class="remove" data-issn="{{ journal.issns[0] }}" aria-label="Remove {{ journal.name }}">{{ ui.icon('cross') }}</button></li>{% endfor %}</ul>
+  {% if starter_count %}<button type="button" id="starter">{{ ui.icon('plus') }} {{ starter_count }} general biology journals</button>{% endif %}
+  <h2>bioRxiv</h2>
+  <div class="choices">{% for category in all_categories %}<label class="choose"><input type="checkbox" name="category" value="{{ category }}" {% if category in settings.categories %}checked{% endif %}>{{ category|capitalize }}</label>{% endfor %}</div>
+  <h2>PubMed searches</h2>
+  <textarea name="pubmed_queries" rows="3" placeholder="Reaches every PubMed journal. One search per line" aria-label="PubMed searches, one per line">{{ settings.pubmed_queries|join('\n') }}</textarea>
+</div>
+<div id="panel-general">
+  <label class="field" title="0 is an ordinary paper, 75 a typical pick">Cutoff, unless a tab has its own<input type="number" name="cutoff" value="{{ settings.cutoff }}" min="1" max="99" required></label>
+  <label class="field">Wildcards per tab<input type="number" name="wildcards" value="{{ settings.wildcards }}" min="0" max="20"></label>
+  <label class="field" title="Raising it collects the older papers at the next update. Above 90, the feed offers that period too">Look-back (days), up to 365<input type="number" name="look_back_days" value="{{ settings.look_back_days }}" min="1" max="365"></label>
+  <label class="field">Email, sent to PubMed and Crossref<input type="email" name="email" value="{{ settings.email }}"></label>
+  <label class="field">NCBI API key, optional<input name="ncbi_key" value="{{ settings.ncbi_key }}" autocomplete="off"></label>
+  <label class="field">OpenAlex API key, optional<input name="openalex_key" value="{{ settings.openalex_key }}" autocomplete="off"></label>
+  <label class="field">Text model, or "word matching"<input name="model" value="{{ settings.model }}"></label>
+  <p class="hint">Your data is in {{ data_folder }}</p>
+</div>
+</form>
+<template id="new-topics">{{ tab_card({'id': '', 'name': '', 'description': '', 'required_terms': [], 'excluded_terms': [], 'authors': none}) }}</template>
+<template id="new-authors">{{ tab_card({'id': '', 'name': 'Authors', 'authors': []}) }}</template>
+{% endblock %}

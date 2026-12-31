@@ -1,0 +1,16 @@
+{% import "macros.html" as ui %}
+{# The tab's picks, or its rejects: one is sent at a time, as each can be hundreds of papers. #}
+<div id="side">
+  <div class="pane-head"><div class="sides" role="group" aria-label="Show">{% for name in ('picks', 'rejects') %}<button data-side="{{ name }}" aria-pressed="{{ 'true' if side == name else 'false' }}">{{ name|capitalize }} <span class="number">{{ rated[name]|length }}</span></button>{% endfor %}</div></div>
+  {% if not rated[side] %}<p class="empty">Papers you {{ 'pick' if side == 'picks' else 'reject' }} collect here.</p>{% endif %}
+  <ol class="papers side-list">
+  {% for paper in rated[side] %}
+  <li class="paper" data-paper="{{ paper.id }}">
+    <div class="body"><h2><button class="title" aria-expanded="false">{{ paper.title }}</button></h2>
+      <p class="meta">{% if paper.journal %}<span>{{ paper.journal }}</span>{% endif %}{% if paper.published|month %}<span>{{ paper.published|month }}</span>{% endif %}{% if paper.authors|names %}<span class="authors">{{ paper.authors|names }}</span>{% endif %}{{ ui.rated_in(paper.ratings, tabs) }}</p>
+      <div class="more" hidden>{{ ui.all_authors(paper) }}{% if paper.abstract %}<p class="abstract">{{ paper.abstract }}</p>{% endif %}<p class="links">{{ ui.paper_link(paper) }}</p>{{ ui.in_tabs() }}</div></div>
+    <div class="actions">{{ ui.save(paper) }}<button class="round unrate" title="Clear rating" aria-label="Clear rating">{{ ui.icon('cross') }}</button></div>
+  </li>
+  {% endfor %}
+  </ol>
+</div>
