@@ -29,6 +29,14 @@ The app opens at http://127.0.0.1:8765
 
 `[model]` installs PyTorch and downloads a 440 MB language model at the first update. Without it (`pip install -e .`), papers are ranked by word matching, which is less accurate.
 
+### Run in the background (macOS)
+
+```
+paperfeed autostart
+```
+
+Run this once, in the same environment. paperfeed then starts when you log in and is always at http://127.0.0.1:8765, without a terminal. `paperfeed autostart --off` undoes it. After changing or updating the code, run `paperfeed restart`.
+
 ## Set up
 
 1. In **Settings > Sources**, choose journals and bioRxiv categories.
@@ -51,12 +59,14 @@ As papers come in, rate them to improve the app's ability to find papers you lik
 
 Scores run from 0 to 100, and a typical pick scores about 75. If a tab shows too many or too few papers, change its cutoff under **Stats**. The best cutoff may vary depending on how broad your topic is. 
 
-The app updates when you open it if the last update was more than 12 hours ago, or run `paperfeed update` to update without opening it.
+The app updates by itself when the last update was more than 12 hours ago. Run `paperfeed update` to update without opening it.
 
 If a paper you expected is missing, look it up on the **Seek** page to see why and teach the app to find similar papers in the future.
 
 ## Data
 
-Papers, ratings and settings are stored in `~/paperfeed-data`. 
+Papers, ratings and settings are stored in `~/paperfeed-data`.
+
+Once a week, the app backs up your settings, ratings, and saved and skipped papers to `~/paperfeed-data/backups`, and keeps the last 10 backups. To restore the latest one, stop the app and run `paperfeed restore`, or `paperfeed restore FILE` for another. The next update fetches the remaining papers again. `paperfeed backup` makes a backup right away.
 
 The app sends PubMed, bioRxiv, Crossref, OpenAlex and doi.org only what it needs to find papers: your journals, searches, followed authors, paper DOIs, and your email address if you enter one (API politeness).

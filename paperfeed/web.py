@@ -4,14 +4,15 @@ import json
 import math
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, url_for
 
-from paperfeed import db, embed, ingest, paper_map, ranking, seek, settings as settings_file, versions
+from paperfeed import backup, db, embed, ingest, paper_map, ranking, seek, settings as settings_file, versions
 from paperfeed.sources import crossref, openalex, zotero
-from paperfeed.sources.http import SourceError
+from paperfeed.sources.http import SourceError, online
 from paperfeed.text import clean_date, clean_doi, find_pmid
 
 app = Flask(__name__)
@@ -23,6 +24,7 @@ LONGER_PERIODS = [180, 365]
 REFETCH_DAYS = 30           # "Refetch recent" goes back this far at most
 MOST_DAYS = 365             # about where re-ranking stops feeling quick
 UPDATE_AFTER_HOURS = 12
+LOOK_EVERY = 1800           # seconds between checks whether an update or a backup is due
 PAGE = 40
 SCORES_SENT = 1000          # so that papers still on the screen can show a new score, even if they fell far
 job_lock = threading.Lock()
@@ -79,6 +81,25 @@ def update_if_due():
     due = not last or not ranked or datetime.fromisoformat(last) < datetime.now() - timedelta(hours=UPDATE_AFTER_HOURS)
     if due and settings["tabs"] and (settings["journals"] or settings["categories"] or settings_file.followed_authors(settings)):
         start_update()
+
+
+def keep_up():
+    """Runs for as long as the app does, which can be weeks: updates and backs up whenever that is due."""
+    while True:
+        wait = LOOK_EVERY
+        try:
+            if not job["running"]:          # starting an update again would restart it
+                if online():
+                    update_if_due()
+                else:
+                    wait = 60               # often just after login or sleep
+        except Exception:
+            app.logger.exception("Could not start an update")
+        try:
+            backup.if_due()
+        except Exception:
+            app.logger.exception("Backup failed")
+        time.sleep(wait)
 
 
 # ---------- shared ----------
@@ -748,7 +769,7 @@ def show_settings():
                                   GROUP BY drop_reason ORDER BY n DESC LIMIT 15""").fetchall()
     return render_template("settings.html", settings=settings_file.load(), version=settings_version(settings_file.load()), all_categories=settings_file.BIORXIV_CATEGORIES,
                            starter_count=starter_count(), data_folder=db.data_dir(),
-                           report=report, dropped=dropped)
+                           report=report, dropped=dropped, backed_up=backup.last_day())
 
 
 def starter_count():

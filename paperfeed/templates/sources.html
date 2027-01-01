@@ -9,4 +9,5 @@
 {% else %}<p class="hint">Nothing fetched yet.</p>{% endfor %}
 {% if dropped %}<details class="source-row"><summary><i class="status off"></i><b>Left out</b><span>Not research articles, or no longer followed</span></summary><table>{% for row in dropped %}<tr><td>{{ row.drop_reason }}</td><td>{{ row.n }}</td></tr>{% endfor %}</table></details>{% endif %}
 <p class="hint">{{ "{:,}".format(scanned_in_all) }} papers scanned in all</p>
+{% if backed_up %}<p class="hint" title="In the backups folder of your data folder">Ratings and settings backed up {{ backed_up|day }}</p>{% endif %}
 {% if method %}<p class="hint">Ranked with {{ method }}</p>{% endif %}

@@ -86,6 +86,17 @@ def request(method, url, tries=5, missing_ok=False, **kwargs):
     raise SourceError(problem)
 
 
+def online():
+    """Whether there is an internet connection: any answer will do."""
+    for url in ("https://api.crossref.org", "https://eutils.ncbi.nlm.nih.gov"):
+        try:
+            session.request("HEAD", url, timeout=10)
+            return True
+        except requests.RequestException:
+            continue
+    return False
+
+
 def get_json(url, params=None, **kwargs):
     response = request("GET", url, params=params, **kwargs)
     if response is None:
