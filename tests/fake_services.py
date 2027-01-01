@@ -34,6 +34,7 @@ class Services:
     def __init__(self, days=60, per_day=6, seed=1):
         rng = random.Random(seed)
         self.papers, self.down, self.calls, self.links, self.fetched = [], set(), [], [], []
+        self.registered = set()             # DOIs of no paper here that doi.org knows all the same
         for age in range(days):
             for n in range(per_day):
                 topic = rng.choice(list(TOPICS))
@@ -61,6 +62,9 @@ class Services:
         self.calls.append(url)
         if host in self.down:
             return Response("Service unavailable", 503)
+        if host == "doi.org":
+            known = url.split("/handles/")[1] in self.registered.union(paper["doi"] for paper in self.papers)
+            return Response({"responseCode": 1} if known else {"responseCode": 100}, 200 if known else 404)
         if "biorxiv" in host:
             return self.biorxiv(url, params or {})
         if "openalex" in host:

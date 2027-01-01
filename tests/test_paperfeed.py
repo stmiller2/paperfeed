@@ -2146,3 +2146,12 @@ def test_an_opened_abstract_names_every_author(services, settings):
     client.post("/rate", json={"paper": first, "tab": tab, "rating": 1})
     for address in ("/saved", f"/tab/{tab}", "/ratings"):
         assert '<p class="all-authors">Ada One, Bea Two, Cy Three, Di &lt;Four&gt;</p>' in client.get(address).data.decode(), address
+
+
+def test_seek_says_when_a_doi_is_not_registered(services, settings):
+    look = lambda doi: seek.diagnose(doi, settings)["error"]
+    assert look("10.1038/s41564-026-02550-w").startswith("10.1038/s41564-026-02550-w isn't registered yet.")
+    services.registered.add("10.5281/zenodo.1234567")               # another agency's, such as DataCite
+    assert look("10.5281/zenodo.1234567").startswith("Neither PubMed, Crossref nor bioRxiv has a record")
+    services.down.add("doi.org")
+    assert look("10.1038/s41564-026-02550-w").startswith("Neither PubMed, Crossref nor bioRxiv has a record")

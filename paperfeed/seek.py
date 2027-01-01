@@ -90,6 +90,12 @@ def diagnose(reference, settings, progress=lambda message: None, paper_id=None):
         except SourceError as error:
             return {"error": f"Could not look the paper up. {error}"}
         if paper is None:
+            try:
+                registered = not doi or crossref.is_registered(doi)
+            except SourceError:
+                registered = True           # doi.org did not answer, so say only what is known
+            if not registered:
+                return {"error": f"{doi} isn't registered yet. New papers can take a few days. If the paper is older, check the DOI for typos."}
             return {"error": f"Neither PubMed, Crossref nor bioRxiv has a record for {doi or pmid}."}
         with db.connect() as conn:
             paper_id, _ = ingest.store(conn, {**paper, "source": "import"})

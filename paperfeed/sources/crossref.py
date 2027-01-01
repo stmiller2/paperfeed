@@ -3,6 +3,7 @@
 Used as a safety net for journal papers PubMed has not listed yet. Often has no abstract.
 """
 from datetime import timedelta
+from urllib.parse import quote
 
 from paperfeed.sources.http import SourceError, get_json
 from paperfeed.text import clean, record
@@ -58,6 +59,11 @@ def check_filters(items, issns, start, end):
 def lookup(doi, settings):
     data = get_json(BASE + f"works/{doi}", params=polite(settings), missing_ok=True)
     return read(data["message"]) if data and data["message"].get("title") else None
+
+
+def is_registered(doi):
+    """Whether doi.org knows a DOI, of any registration agency. New papers can be online for days before it does."""
+    return get_json(f"https://doi.org/api/handles/{quote(doi, safe='/')}", missing_ok=True, tries=2) is not None
 
 
 def find_journals(query, settings):
