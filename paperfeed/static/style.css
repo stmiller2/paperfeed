@@ -312,6 +312,10 @@ dialog > [id^="panel-"] { margin-top: 1.25rem; } dialog button.main, dialog inpu
 .found { list-style: none; margin: 1.5rem 0; padding: 0; } .found li { border-bottom: 1px solid var(--line); }
 .found button { display: block; width: 100%; padding: .85rem 0; border: 0; border-radius: 0; background: none; text-align: left; }
 .found b { font: 600 1.1rem/1.35 var(--ui); } .found button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+mark { color: inherit; background: color-mix(in srgb, var(--ink) 13%, transparent); border-radius: 3px; }
+#seek { position: relative; } #suggestions { position: absolute; z-index: 5; inset: calc(100% + .4rem) 0 auto 0; max-height: min(34rem, 65vh); overflow-y: auto; } #suggestions .hint { margin: .5rem .7rem .3rem; }
+#suggestions .found { margin: 0; } #suggestions .found li { border: 0; } #suggestions .found button { padding: .5rem .7rem; border-radius: 8px; } #suggestions .found b { font-size: 1rem; }
+#suggestions .found button:is(:hover, [aria-selected="true"]) { background: color-mix(in srgb, var(--ink) 8%, transparent); } #suggestions .found button:hover b { text-decoration: none; }
 .verdict { margin-top: 2rem; } .cause { font: 1.06rem/1.5 var(--ui); margin: 1.25rem 0; } .verdict .main { margin-top: 1.25rem; }
 .verdict .switch { display: flex; margin: .5rem 0; }
 .tab-scores { list-style: none; padding: 0; margin: 1.5rem 0; }

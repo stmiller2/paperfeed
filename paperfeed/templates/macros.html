@@ -21,6 +21,11 @@
 {# Every author, for an opened abstract. The line below the title has only the first and the last. #}
 {% macro all_authors(paper) %}{% if paper.authors|all_names %}<p class="all-authors">{{ paper.authors|all_names }}</p>{% endif %}{% endmacro %}
 
+{# What opens below a title #}
+{% macro opened(paper) %}{{ all_authors(paper) }}
+      <p class="abstract">{{ paper.abstract or 'No abstract yet. PubMed usually adds it within days.' }}</p>
+      <p class="links">{{ paper_link(paper) }}{% if paper.doi %}<span class="doi">{{ paper.doi }}</span>{% endif %}{% if paper.preprint_date %}<span>Preprint {{ paper.preprint_date|day }}</span>{% endif %}</p>{% endmacro %}
+
 {% macro in_tabs() %}<div class="in-tabs"></div>{% endmacro %}
 
 {% macro paper_link(paper) %}{% if paper|link %}<a class="open" href="{{ paper|link }}" target="_blank" rel="noopener">Open paper {{ icon('out') }}</a>{% endif %}{% endmacro %}

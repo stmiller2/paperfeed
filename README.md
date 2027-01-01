@@ -2,6 +2,8 @@
 
 A vibe-coded local web app that collects new papers from PubMed and bioRxiv and ranks them based on your interests.
 
+![The feed: new papers ranked for one topic, next to the papers picked for it](docs/feed.png)
+
 Every new research article from the journals, bioRxiv categories, and PubMed searches you define are retrieved and converted to a numeric vector with the following mechanisms:
 | Part       | Weight | Source                                                                                                                                                                                                       |
 | ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -11,6 +13,10 @@ Every new research article from the journals, bioRxiv categories, and PubMed sea
 | Paper type | 5%     | Separate classifiers, based on PubMedBERT embeddings and typical phrases, score how much the paper resembles a new method, software, ML, wet lab technique, evaluation, resource, theory, or review article. |
 
 Embeddings of papers are sorted into your topic categories by fit using a logistic regression classifier, trained on your feedback (one for each topic). Papers that score at or above the tab's cutoff appear in the feed for you to rate +/- or save for later reading. After each rating, classifier is retrained to learn from your preferences.
+
+![The Map: one circle per topic](docs/map.png)
+
+*The Map shows each topic as a circle. The closer a paper is to the center, the higher it scores. Papers inside the circle are above the cutoff.*
 
 ## Install
 

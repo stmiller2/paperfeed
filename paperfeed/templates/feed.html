@@ -9,9 +9,7 @@
     <h2><button class="title" aria-expanded="false">{{ paper.title }}</button></h2>
     <p class="meta">{% for name in paper.by.get(tab_id, []) %}<span class="by" title="You follow this author">{{ name }}</span>{% endfor %}<span>{{ paper.journal }}{{ ' preprint' if paper.kind == 'preprint' }}</span><span>{{ paper.feed_date|day }}</span><span class="fallen-note">Now below cutoff</span><span class="authors">{{ paper.authors|names }}</span>{{ ui.rated_in(paper.ratings, tabs) }}</p>
     <div class="more" hidden>
-      {{ ui.all_authors(paper) }}
-      <p class="abstract">{{ paper.abstract or 'No abstract yet. PubMed usually adds it within days.' }}</p>
-      <p class="links">{{ ui.paper_link(paper) }}{% if paper.doi %}<span class="doi">{{ paper.doi }}</span>{% endif %}{% if paper.preprint_date %}<span>Preprint {{ paper.preprint_date|day }}</span>{% endif %}</p>
+      {{ ui.opened(paper) }}
       {{ ui.in_tabs() }}
     </div>
   </div>

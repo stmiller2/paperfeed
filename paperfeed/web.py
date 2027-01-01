@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, url_for
+from markupsafe import Markup
 
 from paperfeed import backup, db, embed, ingest, paper_map, ranking, seek, settings as settings_file, versions
 from paperfeed.sources import crossref, openalex, zotero
@@ -190,6 +191,24 @@ def show_month(published):
 def show_names(authors):
     authors = json.loads(authors) if isinstance(authors, str) else authors
     return ", ".join(authors) if len(authors) <= 2 else f"{authors[0]}, …, {authors[-1]}"
+
+
+@app.template_filter("marked")
+def mark_words(text, reference):
+    """The text with the words searched for marked."""
+    words = tuple(seek.words_of(reference))
+    marked = lambda part: words and "".join(seek.words_of(part)).startswith(words)
+    return Markup("").join(Markup("<mark>{}</mark>").format(part) if marked(part) else part for part in re.split(r"([^\W_]+)", text))
+
+
+@app.template_filter("found_names")
+def show_found_names(authors, reference):
+    """Like names, with the authors searched for in between."""
+    authors, words = json.loads(authors), tuple(seek.words_of(reference))
+    wanted = [any(len(word) > 1 and word.startswith(tuple(each for each in words if len(each) > 1)) for word in seek.words_of(name)) for name in authors]
+    shown = [at for at in range(len(authors)) if at in (0, len(authors) - 1) or wanted[at]]
+    parts = [("" if not n else ", " if at == shown[n - 1] + 1 else ", …, ") + authors[at] for n, at in enumerate(shown)]
+    return mark_words("".join(parts), reference)
 
 
 @app.template_filter("all_names")
@@ -427,6 +446,12 @@ def close_problem():
     with db.connect() as conn:
         db.set_meta(conn, "closed_problem", str(request.get_json()["key"]))
     return jsonify(ok=True)
+
+
+@app.get("/favicon.ico")
+def icon():
+    """Safari asks for this address whatever the page says."""
+    return app.send_static_file("icon-32.png")
 
 
 @app.get("/status")
@@ -682,6 +707,8 @@ def assign_collection():
 
 @app.route("/seek", methods=["GET", "POST"])
 def show_seek():
+    if request.method == "GET":
+        threading.Thread(target=seek.get_ready, daemon=True).start()       # so that the first suggestions come quickly
     result = paper = None
     reference = request.form.get("reference", "").strip()
     chosen = request.form.get("paper", type=int)
@@ -693,17 +720,20 @@ def show_seek():
     return render_template("seek.html", reference=reference, result=result, paper=paper)
 
 
+@app.get("/seek/suggest")
+def suggest_papers():
+    reference = request.args.get("q", "").strip()
+    with db.connect() as conn:
+        found, total = seek.suggest(conn, reference)
+    return render_template("found.html", found=found, total=total, reference=reference)
+
+
 @app.post("/seek/apply")
 def apply_seek():
     settings = settings_file.load()
-    chosen = [tab for tab in settings["tabs"] if tab["id"] in request.form.getlist("tab")]
     done = []
     with db.connect() as conn:
         row = conn.execute("SELECT * FROM papers WHERE id=?", (request.form["paper"],)).fetchone()
-        for tab in chosen:
-            set_rating(conn, row["id"], tab["id"], 1, "seek")
-        if chosen:
-            done.append(f"Added to {' and '.join(tab['name'] for tab in chosen)}.")
         fixes = request.form.getlist("fix")
         if "unskip" in fixes:
             conn.execute("DELETE FROM skipped WHERE paper_id=?", (row["id"],))

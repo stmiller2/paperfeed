@@ -1,0 +1,3 @@
+{# Papers that match a search on the Seek page: while you type, and as a list. Inside its form. #}
+<ul class="found" role="listbox" aria-label="Matching papers">{% for each in found %}<li><button name="paper" value="{{ each.id }}" role="option" id="found-{{ each.id }}" tabindex="-1"><b>{{ each.title|marked(reference) }}</b><span class="meta">{% if each.journal %}<span>{{ each.journal|marked(reference) }}{{ ' preprint' if each.kind == 'preprint' }}</span>{% endif %}<span>{{ each.published|month }}</span><span class="authors">{{ each.authors|found_names(reference) }}</span></span></button></li>{% endfor %}</ul>
+{% if total > found|length %}<p class="hint">The best {{ found|length }} of {{ "{:,}".format(total) }}</p>{% endif %}

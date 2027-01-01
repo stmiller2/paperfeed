@@ -1004,6 +1004,51 @@ async function searchJournals() {
   }));
 }
 
+// ---------- Seek: papers that match what you type ----------
+
+const seek = find("#seek");
+if (seek) {
+  const input = find("[name=reference]", seek), box = find("#suggestions");
+  const choices = () => all("button", box), chosen = () => find("[aria-selected=true]", box);
+  let wait, asked = 0;
+  const show = (visible) => {
+    box.hidden = !visible;
+    input.setAttribute("aria-expanded", String(visible));
+    if (!visible) { chosen()?.removeAttribute("aria-selected"); input.removeAttribute("aria-activedescendant"); }
+  };
+  const choose = (button) => {
+    chosen()?.removeAttribute("aria-selected");
+    if (!button) { input.removeAttribute("aria-activedescendant"); return; }
+    button.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", button.id);
+    button.scrollIntoView({ block: "nearest" });
+  };
+  const suggest = async () => {
+    const query = input.value.trim(), turn = ++asked;
+    if (query.length < 2) { show(false); return; }
+    const response = await fetch(`/seek/suggest?q=${encodeURIComponent(query)}`);
+    if (!response.ok) return;
+    const text = await response.text();
+    if (turn !== asked) return;             // a later letter has been typed since
+    box.innerHTML = text;
+    show(choices().length > 0 && seek.contains(document.activeElement));
+  };
+  input.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => suggest().catch(() => {}), 120); });
+  input.addEventListener("click", () => { if (choices().length) show(true); });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { show(false); return; }
+    if (event.key === "Enter" && !box.hidden && chosen()) { event.preventDefault(); chosen().click(); return; }
+    if (!["ArrowDown", "ArrowUp"].includes(event.key) || !choices().length) return;
+    event.preventDefault();
+    show(true);
+    const list = choices(), at = list.indexOf(chosen()), down = event.key === "ArrowDown";
+    choose(list[at < 0 ? (down ? 0 : list.length - 1) : at + (down ? 1 : -1)]);       // past either end: back to what you typed
+  });
+  box.addEventListener("pointerdown", (event) => event.preventDefault());               // keeps the focus, and so the list, until the click
+  seek.addEventListener("focusout", (event) => { if (!seek.contains(event.relatedTarget)) show(false); });
+  seek.addEventListener("submit", () => { clearTimeout(wait); asked++; show(false); });
+}
+
 // ---------- updates ----------
 
 async function startUpdate(options) {

@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS ratings (
     paper_id INTEGER NOT NULL REFERENCES papers(id),
     tab_id TEXT NOT NULL,
     rating INTEGER NOT NULL,                   -- 1 pick, -1 reject
-    origin TEXT NOT NULL,                      -- where it was given: 'import', 'feed' or 'seek'
+    origin TEXT NOT NULL,                      -- where it was given: 'import', 'feed' (or any page's buttons), or 'seek' (until 2026)
     added TEXT NOT NULL,                       -- older picks count for less
     PRIMARY KEY (paper_id, tab_id)
 );

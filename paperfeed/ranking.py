@@ -850,13 +850,3 @@ def spread(conn, settings, unrated, tab_id):
             "above": {name: sum(score >= cutoff for score in scores) for name, scores in groups.items()},
             "most": picks[int(np.ceil(0.9 * len(picks))) - 1] if len(picks) >= 10 else None,
             "best": best_cutoff(groups["picks"], groups["rejects"])}
-
-
-def position_of(conn, paper_id, tab_id, score, days=30):
-    """Where a paper with this score ranks among recent unrated papers: (rank, out of how many)."""
-    since = str(date.today() - timedelta(days=days))
-    recent = [other for other, in conn.execute("""SELECT id FROM papers WHERE status='feed' AND feed_date >= ? AND id != ?
-                                                  AND id NOT IN (SELECT paper_id FROM ratings)""", (since, paper_id))]
-    ranking = current_scores(conn).get(tab_id)
-    scores = ranking["scores"][np.isin(ranking["ids"], recent)] if ranking else np.array([])
-    return int((scores > score).sum()) + 1, len(scores) + 1

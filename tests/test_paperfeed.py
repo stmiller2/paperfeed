@@ -299,7 +299,7 @@ def test_missed_paper_causes(services, settings):
     assert check(services.paper("neural", in_pubmed=True)["doi"])["cause"] == "ranking"
     unfollowed = services.paper("centriole", preprint=True, category="ecology")
     result = check(f"https://www.biorxiv.org/content/{unfollowed['doi']}v1")
-    assert result["cause"] == "category" and result["ranks"][0]["rank"] < 40
+    assert result["cause"] == "category" and result["ranks"][0]["score"] > 50
     old = [p for p in services.papers if not p["preprint"] and p["in_pubmed"]][-1]
     assert check(old["doi"])["cause"] == "before"
     services.paper("immunity", in_pubmed=True)
@@ -326,10 +326,8 @@ def test_missed_paper_fix_through_the_page(services, settings):
     paper = services.paper("centriole", preprint=True, category="ecology")
     client = app.test_client()
     assert b"which you do not follow" in client.post("/seek", data={"reference": paper["doi"]}).data
-    client.post("/seek/apply", data={"paper": paper_row(paper["doi"])["id"], "fix": "category",
-                                       "tab": settings["tabs"][0]["id"]})
+    client.post("/seek/apply", data={"paper": paper_row(paper["doi"])["id"], "fix": "category"})
     assert "ecology" in settings_file.load()["categories"]
-    assert rows("SELECT * FROM ratings WHERE origin='seek'")
 
 
 # ---------- pages ----------
@@ -567,7 +565,7 @@ def test_seek_page_scores_any_paper(services, settings):
     assert result["ranks"][0]["score"] >= 50 and result["ranks"][0]["rating"] == 0 and result["ranks"][0]["closest"]
     assert seek.diagnose(services.paper("neural", preprint=True, category="ecology")["doi"], settings)["ranks"][0]["score"] < 50
     page = app.test_client().post("/seek", data={"reference": good["doi"]}).data.decode()
-    assert "Add to picks" in page and "--score: " in page
+    assert 'data-rating="1"' in page and "--score: " in page
 
 
 def test_import_reports_what_failed(services, settings, monkeypatch):
@@ -659,11 +657,11 @@ def test_seek_by_title_searches_the_archive(services, settings):
     assert find("NorA energy")["paper_id"] == ids["a"]                                  # one match opens directly
     assert find("Energy copling in the transporter NorA.")["paper_id"] == ids["a"]      # tolerates a typo in a long title
     assert find("", paper_id=ids["b"])["paper_id"] == ids["b"]
-    assert "No title" in find("zebra")["error"] and "error" in find("100%") and "link" in find("https://example.org/paper")["error"]
+    assert "Nothing in your archive" in find("zebra")["error"] and "error" in find("100%") and "link" in find("https://example.org/paper")["error"]
     assert len(services.calls) == calls                                                 # nothing was looked up online
-    page = app.test_client().post("/seek", data={"reference": "nora"}).data.decode()
+    page = app.test_client().post("/seek", data={"reference": "nora"}).data.decode().replace("<mark>", "").replace("</mark>", "")
     assert all(title in page for title in titles.values()) and 'name="paper"' in page
-    assert "Add to picks" in app.test_client().post("/seek", data={"reference": "nora", "paper": ids["a"]}).data.decode()
+    assert 'class="tab-scores"' in app.test_client().post("/seek", data={"reference": "nora", "paper": ids["a"]}).data.decode()
 
 
 def test_doi_import_uses_the_archive_first(services, settings):
@@ -711,7 +709,6 @@ def test_seek_messages_say_what_changed(services, settings):
 
     message = apply(fix="journal")
     assert message.startswith("Nature Methods X added to sources.") and 'class="update"' in message and "title" not in message
-    assert apply(tab=tab["id"]).startswith("Added to Project.<")
     assert apply(fix=f"excluded|{tab['id']}|mouse").startswith("&#34;mouse&#34; is no longer excluded from Project.")
     assert apply(fix="unskip").startswith("Back in the feed.") and apply().startswith("Nothing was selected.")
 
@@ -2155,3 +2152,56 @@ def test_seek_says_when_a_doi_is_not_registered(services, settings):
     assert look("10.5281/zenodo.1234567").startswith("Neither PubMed, Crossref nor bioRxiv has a record")
     services.down.add("doi.org")
     assert look("10.1038/s41564-026-02550-w").startswith("Neither PubMed, Crossref nor bioRxiv has a record")
+
+
+def test_seek_offers_the_abstract_and_the_paper(services, settings):
+    ingest.run_update()
+    paper = services.paper("neural", preprint=True, category=CATEGORIES[0])
+    page = app.test_client().post("/seek", data={"reference": paper["doi"]}).data.decode()
+    assert f'href="https://doi.org/{paper["doi"]}"' in page and "Open paper" in page
+    assert '<button class="title" aria-expanded="false">' in page and paper["abstract"][:60] in page and '<p class="all-authors">' in page
+
+
+def test_seek_suggests_papers_while_typing(services, settings):
+    papers = {"a": ("Energy coupling in a transporter", ["Ana Müller", "Bo Li", "Cy O'Brien", "Di Sørensen"], "Nature", "2026-03-01"),
+              "b": ("Müller cells of the retina", ["Ed Young"], "Cell", "2025-02"), "c": ("Lipids in cells", ["Flo Li-Mueller"], "Nature Methods", "2026")}
+    with db.connect() as conn:
+        ids = {key: ingest.store(conn, text.record(title=title, authors=authors, journal=journal, published=day, doi=f"10.5555/{key}", source="import"))[0]
+               for key, (title, authors, journal, day) in papers.items()}
+    client = app.test_client()
+    page = lambda query: client.get("/seek/suggest", query_string={"q": query}).data.decode()
+    found = lambda query: {key for key, paper_id in ids.items() if f'value="{paper_id}"' in page(query)}
+    assert found("muller") == {"a", "b"} and found("ana muller") == found("sorens 2026") == found("o'brien") == {"a"}
+    assert found("li nature") == {"a", "c"} and found("nature methods") == {"c"} and found("muller 2025") == {"b"}
+    assert found("10.5555/b") == {"b"} and found("10.5555/none") == found("zebra") == found("%") == found("") == set()
+    assert "Ana Müller, …, Cy O&#39;<mark>Brien</mark>, Di Sørensen" in page("brien")           # an author in the middle is shown too
+    assert "<mark>&lt;" not in page("<script>") and "<script>" not in page("<script> energy")
+    with db.connect() as conn:                                                                   # a new paper is found at once
+        ids["d"] = ingest.store(conn, text.record(title="Zebra stripes", source="import"))[0]
+    assert found("zeb") == {"d"}
+
+
+def test_the_icon_is_served(services):
+    client = app.test_client()
+    page = client.get("/saved").data.decode()
+    for address in ["/favicon.ico", *re.findall(r'<link rel="(?:icon|apple-touch-icon)"[^>]* href="([^"]+)"', page)]:
+        assert client.get(address).mimetype.startswith("image/"), address
+
+
+def test_seek_rates_in_each_tab(services, settings):
+    teach(services, settings, "centriole", 0)
+    ingest.run_update()
+    client, (first, second) = app.test_client(), [tab["id"] for tab in settings["tabs"]]
+    paper_id = paper_row(services.paper("neural", preprint=True, category=CATEGORIES[0])["doi"])["id"]
+
+    def pressed():
+        """{tab id: the button pressed on the Seek page}"""
+        page = client.post("/seek", data={"reference": "", "paper": paper_id}).data.decode()
+        assert f'class="tab-scores" data-paper="{paper_id}"' in page
+        groups = page.split('<span class="rating" data-tab="')[1:]
+        return {group.split('"')[0]: re.findall(r'data-rating="([^"]+)" aria-pressed="true"', group.split("</span>")[0]) for group in groups}
+
+    assert pressed() == {first: [], second: []}
+    client.post("/rate", json={"paper": paper_id, "tab": first, "rating": -1})
+    client.post("/skip", json={"paper": paper_id, "tab": second, "skipped": True})
+    assert pressed() == {first: ["-1"], second: ["skip"]}

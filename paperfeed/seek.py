@@ -1,9 +1,12 @@
 """The Seek page: how a paper scores in each tab, and why the feed did or did not show it."""
+import json
 import math
 import re
+import threading
+import unicodedata
 from datetime import date
 
-from paperfeed import db, ingest, ranking, settings as settings_file
+from paperfeed import db, ingest, ranking, settings as settings_file, versions
 from paperfeed.sources import biorxiv, crossref, pubmed
 from paperfeed.sources.http import SourceError
 from paperfeed.text import clean_doi, find_pmid
@@ -15,22 +18,67 @@ def find_stored(conn, doi, pmid):
     return conn.execute(f"SELECT * FROM papers WHERE {field}=?", (value,)).fetchone()
 
 
-def search_titles(conn, words, limit=30):
-    """Stored papers whose title has these words, best first. Longer searches may miss a word or two (typos)."""
-    phrase = words.lower().strip()
-    parts = list(dict.fromkeys(re.findall(r"[^\W_]+", phrase)))
-    if not parts:
-        return []
-    needed = len(parts) if len(parts) < 5 else math.ceil(0.8 * len(parts))
-    matches = []
-    for row in conn.execute("SELECT id, title, feed_date FROM papers"):
-        title = row["title"].lower()
-        hits = sum(part in title for part in parts)
-        if hits >= needed:
-            whole = sum(bool(re.search(rf"\b{re.escape(part)}\b", title)) for part in parts)
-            matches.append(((phrase in title, hits, whole, row["feed_date"]), row["id"]))
+PLAIN = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe", "ı": "i"})
+archive = {}                # what index() made last
+indexing = threading.Lock()
+
+
+def words_of(text):
+    """The words of a text, lower case and without accents, so that "muller" finds Müller."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold().translate(PLAIN))
+    return re.findall(r"[^\W_]+", "".join(letter for letter in decomposed if not unicodedata.combining(letter)))
+
+
+def index(conn):
+    """[(paper id, title, [authors, journal and year], date)] of every paper, as words with a space on either side."""
+    # Text of stored papers only changes during an update, which adds to `fetches`.
+    known = (str(db.data_dir()), *conn.execute("SELECT (SELECT count(*) FROM papers), (SELECT max(id) FROM papers), (SELECT max(id) FROM fetches)").fetchone())
+    with indexing:
+        if archive.get("known") == known:
+            return archive["entries"]
+        spaced = lambda text: f" {' '.join(words_of(text))} "
+        entries = [(row["id"], spaced(row["title"]), "|".join(spaced(part) for part in (*json.loads(row["authors"]), row["journal"], row["published"][:4])), row["feed_date"])
+                   for row in conn.execute("SELECT id, title, authors, journal, published, feed_date FROM papers")]
+        archive.update(known=known, entries=entries)
+        return entries
+
+
+def get_ready():
+    with db.connect() as conn:
+        index(conn)
+
+
+def search(conn, text, limit=50):
+    """(stored papers that have these words in the title, authors, journal or year, best first; how many there are).
+
+    The start of a word is enough, as the last one may still be being typed. Longer searches may miss a word or two (typos).
+    """
+    words = list(dict.fromkeys(words_of(text)))
+    if not words:
+        return [], 0
+    needed = len(words) if len(words) < 5 else math.ceil(0.8 * len(words))
+    phrase, matches = f" {' '.join(words_of(text))}", []
+    for paper_id, title, about, day in index(conn):
+        found = points = 0
+        for word in words:
+            start = f" {word}"
+            value = 3 if f"{start} " in title or f"{start} " in about else 2 if start in title or start in about else len(word) > 3 and word in title
+            found += value > 0
+            points += value
+        if found >= needed:
+            matches.append(((phrase in title or phrase in about, found, points, day), paper_id))
     best = [paper_id for _, paper_id in sorted(matches, reverse=True)[:limit]]
-    return [conn.execute("SELECT * FROM papers WHERE id=?", (paper_id,)).fetchone() for paper_id in best]
+    return [conn.execute("SELECT * FROM papers WHERE id=?", (paper_id,)).fetchone() for paper_id in best], len(matches)
+
+
+def suggest(conn, reference, limit=8):
+    """What to offer while you type: (papers, how many match). A DOI or PubMed ID gives the paper if it is stored."""
+    doi = clean_doi(reference)
+    pmid = None if doi else find_pmid(reference)
+    if doi or pmid:
+        stored = find_stored(conn, doi, pmid)
+        return ([stored], 1) if stored else ([], 0)
+    return search(conn, reference, limit)
 
 
 def look_up(doi, pmid, settings):
@@ -56,13 +104,13 @@ def look_up(doi, pmid, settings):
 
 
 def diagnose(reference, settings, progress=lambda message: None, paper_id=None):
-    """reference: a DOI, link, PubMed ID or title words. paper_id: a stored paper instead, already chosen.
+    """reference: a DOI, link, PubMed ID, or words to search for. paper_id: a stored paper instead, already chosen.
 
     Returns {"error"}, {"found": papers to choose from} or {"paper_id", "cause", "explanation", "fixes", "ranks"}.
 
-    Each fix is {"value": what apply_fix takes, "label"}. Each rank has the tab and either "filtered" (which filter),
-    or "score", "rank", "total", "shared" (references in common with your picks), "closest" (closest pick's title).
-    "rating" is yours, if any.
+    Each fix is {"value": what apply_fix takes, "label"}. Each rank has the tab and either "filtered" (which filter), "unscored" (why),
+    or "score", "shared" (references in common with your picks), "closest" (closest pick's title).
+    "rating" is yours: 1, -1, "skip" or 0.
     """
     doi = pmid = None
     with db.connect() as conn:
@@ -76,11 +124,11 @@ def diagnose(reference, settings, progress=lambda message: None, paper_id=None):
             if not doi and not pmid:
                 if re.match(r"\s*(https?://|www\.)", reference):
                     return {"error": "No DOI or PubMed ID found in that link. Paste the DOI from the paper's page."}
-                found = search_titles(conn, reference)
+                found, total = search(conn, reference)
                 if not found:
-                    return {"error": "No title in your archive matches. To look beyond it, paste a DOI."}
+                    return {"error": "Nothing in your archive matches. To look beyond it, paste a DOI."}
                 if len(found) > 1:
-                    return {"found": found}
+                    return {"found": found, "total": total}
                 row = found[0]
             else:
                 row = find_stored(conn, doi, pmid)
@@ -115,10 +163,10 @@ def diagnose(reference, settings, progress=lambda message: None, paper_id=None):
         scores = {**ranking.score_one(row["id"], progress), **scores}
     ranks = []
     with db.connect() as conn:
+        records = versions.records_of(conn, row["id"])
         for tab in settings_file.topic_tabs(settings):
             reason = ranking.filtered_by(tab, row)
-            rating = conn.execute("SELECT rating FROM ratings WHERE paper_id=? AND tab_id=?", (row["id"], tab["id"])).fetchone()
-            about = {"tab": tab, "rating": rating["rating"] if rating else 0}
+            about = {"tab": tab, "rating": given(conn, records, tab["id"])}
             if reason:
                 kind, term = reason
                 ranks.append({**about, "filtered": f"Excluded by \"{term}\"" if term else "Has none of the required terms"})
@@ -127,17 +175,29 @@ def diagnose(reference, settings, progress=lambda message: None, paper_id=None):
                                   "label": f"Stop excluding \"{term}\" from {tab['name']}"})
             elif tab["id"] in scores:
                 score, closest_id = scores[tab["id"]]
-                place = ranking.position_of(conn, row["id"], tab["id"], score)
                 closest = conn.execute("SELECT title FROM papers WHERE id=?", (closest_id,)).fetchone()
-                ranks.append({**about, "rank": place[0], "total": place[1], "score": ranking.display_score(score),
+                ranks.append({**about, "score": ranking.display_score(score),
                               "closest": closest["title"] if closest else None,
                               "shared": ranking.shared_references(conn, [row["id"]], tab["id"]).get(row["id"], 0)})
-    if cause == "ranking" and ranks and all("filtered" in place for place in ranks):
+            else:
+                ranks.append({**about, "unscored": "No score yet: the tab has too little to go by"})
+    judged = [place for place in ranks if "unscored" not in place]
+    if cause == "ranking" and judged and all("filtered" in place for place in judged):
         cause, explanation = "filter", "It arrived, but your tabs' terms filtered it out."
-    elif cause == "ranking" and ranks and all(
-            place.get("score", 0) < settings_file.cutoff(settings, place["tab"]["id"]) for place in ranks):
+    elif cause == "ranking" and judged and all(
+            place.get("score", 0) < settings_file.cutoff(settings, place["tab"]["id"]) for place in judged):
         explanation += " It scores below the cutoff everywhere, so it is listed under Below cutoff."
     return {"paper_id": row["id"], "cause": cause, "explanation": explanation, "fixes": fixes, "ranks": ranks}
+
+
+def given(conn, records, tab_id):
+    """How a paper was rated in a tab, by any of its records: 1, -1, "skip" or 0."""
+    for record in records:
+        rating = conn.execute("SELECT rating FROM ratings WHERE paper_id=? AND tab_id=?", (record, tab_id)).fetchone()
+        if rating:
+            return rating["rating"]
+    skipped = any(conn.execute("SELECT 1 FROM skipped WHERE paper_id=? AND tab_id=?", (record, tab_id)).fetchone() for record in records)
+    return "skip" if skipped else 0
 
 
 def find_cause(conn, row, settings):
